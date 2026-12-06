@@ -355,3 +355,26 @@ def test_engine_falls_back_to_defaults_on_an_invalid_policy(
     # fallback is visible as a counter rather than silent.
     assert decision.mode.value == "abort"
     assert get_metrics().snapshot()["counters"].get(RISK_POLICY_LOAD_FALLBACK) == 1
+
+
+def test_load_risk_policy_rejects_unreadable_file_and_empty_keys(tmp_path: Path) -> None:
+    from continuum.recovery.risk_policy import RiskPolicyError
+
+    # Non-UTF-8 bytes trigger the non-JSONDecodeError read exception arm (lines 288-289).
+    bad_bytes = tmp_path / "bad_bytes.json"
+    bad_bytes.write_bytes(b"\xff\xfe\xfd")
+    with pytest.raises(RiskPolicyError, match="invalid risk policy"):
+        load_risk_policy(bad_bytes)
+
+    # A directory path also hits the generic read exception arm (lines 288-289).
+    dir_path = tmp_path / "policy_dir"
+    dir_path.mkdir()
+    with pytest.raises(RiskPolicyError, match="invalid risk policy"):
+        load_risk_policy(dir_path)
+
+    # Empty or whitespace-only keys hit line 299.
+    for empty_key in ("", "   "):
+        empty_key_file = tmp_path / "empty_key.json"
+        empty_key_file.write_text(json.dumps({empty_key: "abort"}), encoding="utf-8")
+        with pytest.raises(RiskPolicyError, match="risk policy keys must be non-empty strings"):
+            load_risk_policy(empty_key_file)
