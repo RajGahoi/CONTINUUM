@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import socket
-import threading
 from pathlib import Path
 
 import pytest
@@ -17,10 +16,23 @@ def sidecar_addr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("CONTINUUM_SERVE_TOKEN", "test-secret")
     sidecar = SidecarServer(database=str(tmp_path / "server_cov.db"))
     http = SidecarHTTP(sidecar, port=0)
-    thread = threading.Thread(target=http.serve_forever, daemon=True)
-    thread.start()
-    yield f"127.0.0.1:{http.port}"
-    http.shutdown()
+    dispatches = []
+    original_dispatch = sidecar.dispatch
+
+    def capture_dispatch(method, params, token=None):
+        dispatches.append((method, dict(params)))
+        return original_dispatch(method, params, token=token)
+
+    monkeypatch.setattr(sidecar, "dispatch", capture_dispatch)
+    http.start_background()
+    try:
+        yield f"127.0.0.1:{http.port}", dispatches
+    finally:
+        http.shutdown()
+        if http._thread is not None:
+            http._thread.join(timeout=5.0)
+            assert not http._thread.is_alive()
+        sidecar.close()
 
 
 def _raw_request(host_port: str, payload: bytes, *, shutdown_write: bool = False) -> bytes:
@@ -39,6 +51,7 @@ def _raw_request(host_port: str, payload: bytes, *, shutdown_write: bool = False
 
 
 def test_read_body_bounded_incomplete_body_returns_408(sidecar_addr: str) -> None:
+    addr, _ = sidecar_addr
     req = (
         b"POST /status HTTP/1.1\r\n"
         b"Host: 127.0.0.1\r\n"
@@ -46,16 +59,18 @@ def test_read_body_bounded_incomplete_body_returns_408(sidecar_addr: str) -> Non
         b"\r\n"
         b"hello"
     )
-    raw = _raw_request(sidecar_addr, req, shutdown_write=True)
+    raw = _raw_request(addr, req)
     header_part, _, body_part = raw.partition(b"\r\n\r\n")
     status_line = header_part.splitlines()[0].decode("ascii")
 
     assert "408" in status_line
+    assert b"Connection: close" in header_part
     parsed = json.loads(body_part.decode("utf-8"))
-    assert parsed["error"] == "request body incomplete: 5 of 20 bytes"
+    assert "request body timed out" in parsed["error"]
 
 
 def test_read_body_bounded_empty_body_defaults_to_empty_object(sidecar_addr: str) -> None:
+    addr, dispatches = sidecar_addr
     req = (
         b"POST /resume HTTP/1.1\r\n"
         b"Host: 127.0.0.1\r\n"
@@ -64,10 +79,38 @@ def test_read_body_bounded_empty_body_defaults_to_empty_object(sidecar_addr: str
         b"Connection: close\r\n"
         b"\r\n"
     )
-    raw = _raw_request(sidecar_addr, req)
+    raw = _raw_request(addr, req)
     header_part, _, body_part = raw.partition(b"\r\n\r\n")
     status_line = header_part.splitlines()[0].decode("ascii")
 
     assert "200" in status_line
     parsed = json.loads(body_part.decode("utf-8"))
     assert isinstance(parsed, dict)
+    assert dispatches == [("resume", {})]
+
+
+def test_read_body_bounded_full_body_dispatches_parsed_object(sidecar_addr: str) -> None:
+    addr, dispatches = sidecar_addr
+    params = {
+        "run_id": "run-full-body",
+        "completed": 1,
+        "total": 2,
+        "goal": "coverage",
+    }
+    body = json.dumps(params).encode("utf-8")
+    req = (
+        b"POST /record_progress HTTP/1.1\r\n"
+        b"Host: 127.0.0.1\r\n"
+        b"Authorization: Bearer test-secret\r\n"
+        + f"Content-Length: {len(body)}\r\n".encode("ascii")
+        + b"Connection: close\r\n\r\n"
+        + body
+    )
+
+    raw = _raw_request(addr, req)
+    header_part, _, body_part = raw.partition(b"\r\n\r\n")
+    status_line = header_part.splitlines()[0].decode("ascii")
+
+    assert "200" in status_line
+    assert isinstance(json.loads(body_part.decode("utf-8")), dict)
+    assert dispatches == [("record_progress", params)]
