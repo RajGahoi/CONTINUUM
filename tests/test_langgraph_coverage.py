@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 import continuum.adapters.langgraph as lg
 from continuum.adapters.langgraph import LangGraphAgentAdapter
-from continuum.models import Run
+from continuum.events import EventType
+from continuum.models import Origin, Run
 from continuum.storage import SQLiteStorage
 from continuum.storage.base import RunNotFound
 
@@ -74,3 +77,38 @@ def test_checkpoint_node_uses_projected_state_when_events_exist(
         assert result == {}
         restored = adapter.manager.restore("run_lg_2")
         assert restored.state.goal.description == "Projected goal"
+
+
+def test_start_run_existing_live_run_started_is_idempotent(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(lg, "langgraph_available", True)
+    db = str(tmp_path / "lg_start_idempotent.db")
+    with SQLiteStorage(db) as store:
+        adapter = LangGraphAgentAdapter(store)
+        created = adapter.start_run("Initial goal", run_id="run_lg_start_1")
+        again = adapter.start_run("Ignored goal", run_id="run_lg_start_1")
+
+        assert again.run_id == created.run_id
+        events = store.read_events("run_lg_start_1")
+        assert len(events) == 1
+        assert events[0].type is EventType.RUN_STARTED
+
+
+def test_start_run_refuses_non_run_started_first_event(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(lg, "langgraph_available", True)
+    db = str(tmp_path / "lg_start_refuse.db")
+    with SQLiteStorage(db) as store:
+        store.create_run(Run(run_id="run_lg_bad_1", goal="Bad log"))
+        store.append_event(
+            "run_lg_bad_1",
+            EventType.DECISION_CREATED,
+            {"choice": "x"},
+            source=Origin.DETERMINISTIC,
+        )
+        adapter = LangGraphAgentAdapter(store)
+
+        with pytest.raises(ValueError, match="does not begin with RUN_STARTED"):
+            adapter.start_run("Bad log", run_id="run_lg_bad_1")
