@@ -528,7 +528,6 @@ def test_stat_mtime_is_utc_aware(tmp_path: Path) -> None:
     assert parsed_dt == datetime(2026, 1, 1, 0, 0, 0, tzinfo=UTC)
 
 
-
 def test_same_timestamp_handles_iso_variants_invalid_and_non_strings() -> None:
     from continuum.interchange.evidence import _same_timestamp
 
