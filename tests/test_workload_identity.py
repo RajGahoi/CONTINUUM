@@ -664,12 +664,13 @@ def test_spiffe_get_identity_success_and_error_wrapping(monkeypatch) -> None:
             return None
 
         def fetch_x509_svid(self) -> object:
-            return SimpleNamespace(
-                spiffe_id=SimpleNamespace(
-                    __str__=lambda _self: "spiffe://example.org/ns/default/sa/agent",
-                    trust_domain="example.org",
-                )
-            )
+            class _FakeSpiffeId:
+                trust_domain = "example.org"
+
+                def __str__(self) -> str:
+                    return "spiffe://example.org/ns/default/sa/agent"
+
+            return SimpleNamespace(spiffe_id=_FakeSpiffeId())
 
     prov = SpiffeIdentityProvider(socket_path="unix:///tmp/agent.sock")
     monkeypatch.setattr(prov, "_spiffe_client_cls", lambda: _OkClient)
