@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from continuum.models import Run
+from continuum.models import RecoveryMode, Run
 from continuum.recovery import RecoveryEngine
 from continuum.recovery.render import render_decision
 from continuum.storage import SQLiteStorage
@@ -44,7 +44,7 @@ def test_render_decision_web_without_triggering_risks_omits_risk_section(
 
 
 def test_render_decision_web_family_blocked_with_rationale(tmp_path: Path) -> None:
-    decision = _make_decision(tmp_path)
+    decision = replace(_make_decision(tmp_path), mode=RecoveryMode.RESUME)
 
     rendered = render_decision(
         decision,
@@ -57,6 +57,8 @@ def test_render_decision_web_family_blocked_with_rationale(tmp_path: Path) -> No
     assert "<p><b>FAMILY BLOCKED:</b> children of this run are not resumable.</p>" in rendered
     assert "<li>!! child_1 stalled</li>" in rendered
     assert "<li>!! child_2 &lt;failed&gt; &amp; needs review</li>" in rendered
+    assert "<h2>Recovery decision: REQUEST_HUMAN</h2>" in rendered
+    assert "Next permitted action: <code>none (settle the children below first)</code>" in rendered
 
 
 def test_render_decision_web_family_blocked_empty_rationale_omits_block(
