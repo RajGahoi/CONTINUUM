@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from continuum.actions import ActionLedger
-from continuum.models import Action, ActionStatus, Run
+from continuum.models import Action, Run
 from continuum.plugins import Reconciliation, settle_with_reconcilers
 from continuum.storage import SQLiteStorage
 
