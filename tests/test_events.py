@@ -254,7 +254,6 @@ def test_every_event_type_is_appendable() -> None:
     assert log.last_sequence("run_all") == len(EventType)
 
 
-
 def test_append_validates_caused_by_constraints() -> None:
     log = EventLog()
     root = log.append("run_cb", EventType.RUN_STARTED, {"goal": "g"})
