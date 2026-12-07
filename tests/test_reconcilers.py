@@ -625,7 +625,6 @@ def test_the_documented_default_timeout_is_the_one_applied(tmp_path: Path) -> No
     assert load_reconcilers(p)["send_invoice"]["timeout"] == _DEFAULT_TIMEOUT
 
 
-
 def test_load_reconcilers_rejects_non_dict_probes_and_non_string_command(tmp_path: Path) -> None:
     p = tmp_path / "reconcilers.json"
 
