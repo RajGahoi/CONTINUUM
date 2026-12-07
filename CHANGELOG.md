@@ -14,6 +14,13 @@ file at release time. Editing the shared `Unreleased` insert point here
 conflicts on every multi-PR batch.
 
 ### Added
+
+- **Unit coverage for authority reconciliation (#1994).**
+  `tests/test_reconcilers.py` now drives the `probe_authority_verdict` timeout,
+  launch failure, non-zero exit, and unreadable output arms, and `settle_authority`
+  across missing probes, unsettled verdicts, dry runs, and the
+  `AUTHORITY_RECONCILED` event a definitive verdict appends. Tests only, no runtime
+  change.
 - **Green-main CI fixes: adapter identity, glossary pointer, MCP tool counts.**
   `test_get_adapter_resolves_all_builtin_classes` now imports the OpenAI adapter
   inside the test (the no-SDK reload tests replace its class objects in
@@ -532,6 +539,14 @@ conflicts on every multi-PR batch.
   diagnosis instead, so a misdirected or stale install cannot hide behind a
   skip. `tests/test_mcp_recovery_tools.py` is also reformatted, which
   `ruff format --check` had been failing on `main`.
+- **Reload tests no longer leave a second `OpenAIAgentAdapter` behind.**
+  `tests/test_adapters_openai.py` reloaded `continuum.adapters.openai`, which
+  rebinds the module's classes, so the lazy export cached by
+  `continuum.adapters` and the class imported by
+  `tests/test_adapters_registry.py` kept the original objects while
+  `get_adapter` returned the reloaded one, and `is` failed. The tests now
+  snapshot and restore the module namespace instead of reloading twice, so
+  the shipped identities survive the test.
 - **The StateExtractor seam can carry the trust watermark its base folded
   with (#2039).** `#1933` seeded the watermark for the two shipped resume
   paths, but the exported extraction seam laundered the same way with no way
