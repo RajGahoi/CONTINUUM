@@ -52,13 +52,7 @@ def _raw_request(host_port: str, payload: bytes, *, shutdown_write: bool = False
 
 def test_read_body_bounded_incomplete_body_returns_408(sidecar_addr: str) -> None:
     addr, _ = sidecar_addr
-    req = (
-        b"POST /status HTTP/1.1\r\n"
-        b"Host: 127.0.0.1\r\n"
-        b"Content-Length: 20\r\n"
-        b"\r\n"
-        b"hello"
-    )
+    req = b"POST /status HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 20\r\n\r\nhello"
     raw = _raw_request(addr, req)
     header_part, _, body_part = raw.partition(b"\r\n\r\n")
     status_line = header_part.splitlines()[0].decode("ascii")
@@ -73,13 +67,7 @@ def test_read_body_bounded_short_read_returns_408_and_closes_connection(
     sidecar_addr: str,
 ) -> None:
     addr, _ = sidecar_addr
-    req = (
-        b"POST /status HTTP/1.1\r\n"
-        b"Host: 127.0.0.1\r\n"
-        b"Content-Length: 20\r\n"
-        b"\r\n"
-        b"hello"
-    )
+    req = b"POST /status HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 20\r\n\r\nhello"
     raw = _raw_request(addr, req, shutdown_write=True)
     header_part, _, body_part = raw.partition(b"\r\n\r\n")
     status_line = header_part.splitlines()[0].decode("ascii")
