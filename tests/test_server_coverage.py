@@ -69,6 +69,27 @@ def test_read_body_bounded_incomplete_body_returns_408(sidecar_addr: str) -> Non
     assert "request body timed out" in parsed["error"]
 
 
+def test_read_body_bounded_short_read_returns_408_and_closes_connection(
+    sidecar_addr: str,
+) -> None:
+    addr, _ = sidecar_addr
+    req = (
+        b"POST /status HTTP/1.1\r\n"
+        b"Host: 127.0.0.1\r\n"
+        b"Content-Length: 20\r\n"
+        b"\r\n"
+        b"hello"
+    )
+    raw = _raw_request(addr, req, shutdown_write=True)
+    header_part, _, body_part = raw.partition(b"\r\n\r\n")
+    status_line = header_part.splitlines()[0].decode("ascii")
+
+    assert "408" in status_line
+    assert b"Connection: close" in header_part
+    parsed = json.loads(body_part.decode("utf-8"))
+    assert parsed["error"] == "request body incomplete: 5 of 20 bytes"
+
+
 def test_read_body_bounded_empty_body_defaults_to_empty_object(sidecar_addr: str) -> None:
     addr, dispatches = sidecar_addr
     req = (
