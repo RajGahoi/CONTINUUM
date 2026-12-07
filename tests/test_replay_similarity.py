@@ -482,7 +482,6 @@ def test_fuzzy_does_not_match_when_values_differ_but_tokenize_to_nothing() -> No
     )
 
 
-
 def test_fuzzy_returns_zero_when_both_token_sets_are_empty() -> None:
     # Boundary: identical tokenless arguments pass the per-key difference check
     # but still produce empty token sets and must score 0.0 (issue #2282).
