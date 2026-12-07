@@ -501,10 +501,7 @@ def test_embedding_requires_embedder_and_scores_when_provided() -> None:
     )
     # The strings differ, so this perfect score depends on the embedder mapping
     # both inputs to the same vector rather than exact-text equality.
-    assert (
-        similarity({"a": "alpha invoice"}, {"a": "alpha invoice updated"}, with_embedder)
-        == 1.0
-    )
+    assert similarity({"a": "alpha invoice"}, {"a": "alpha invoice updated"}, with_embedder) == 1.0
     assert similarity({"a": "alpha"}, {"a": "beta"}, with_embedder) == 0.0
 
 
