@@ -12,8 +12,7 @@ def test_expand_known_shell_defaults_substitutes_set_env_var(
 ) -> None:
     monkeypatch.setenv("CONTINUUM_TEST_DIR", "/opt/project")
     assert (
-        _expand_known_shell_defaults("${CONTINUUM_TEST_DIR:-.}/bin/mcp")
-        == "/opt/project/bin/mcp"
+        _expand_known_shell_defaults("${CONTINUUM_TEST_DIR:-.}/bin/mcp") == "/opt/project/bin/mcp"
     )
 
 
