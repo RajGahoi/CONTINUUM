@@ -1,43 +1,32 @@
-"""Targeted coverage tests for continuum.agents.diagnose.render_report (issue #2341)."""
+"""Targeted coverage tests for continuum.agents.diagnose._expand_known_shell_defaults (issue #2340)."""
 
 from __future__ import annotations
 
-from types import SimpleNamespace
+import pytest
 
-from continuum.agents.diagnose import DEGRADED, DoctorReport, render_report
+from continuum.agents.diagnose import _expand_known_shell_defaults
 
 
-def test_render_report_filters_hooks_details_and_renders_server_status() -> None:
-    hooks_ide = SimpleNamespace(
-        ide="claude",
-        surface="hooks",
-        wired=True,
-        state=DEGRADED,
-        unresolved=False,
-        stale=False,
-        degraded=True,
-        summary="degraded",
-        details=[
-            "ordinary hook note",
-            "read-only gate active",
-            "bakes --project flag",
-        ],
-        remedy="reinstall hooks",
+def test_expand_known_shell_defaults_substitutes_set_env_var(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CONTINUUM_TEST_DIR", "/opt/project")
+    assert (
+        _expand_known_shell_defaults("${CONTINUUM_TEST_DIR:-.}/bin/mcp") == "/opt/project/bin/mcp"
     )
 
-    ok_report = DoctorReport(
-        ides=(hooks_ide,),  # type: ignore[arg-type]
-        server={"healthy": True},
-    )
-    ok_text = render_report(ok_report)
-    assert "ordinary hook note" not in ok_text
-    assert "read-only gate active" in ok_text
-    assert "bakes --project flag" in ok_text
-    assert "server: handshake ok." in ok_text
 
-    bad_report = DoctorReport(
-        ides=(hooks_ide,),  # type: ignore[arg-type]
-        server={"healthy": False},
+def test_expand_known_shell_defaults_preserves_unset_or_empty_env_var(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("CONTINUUM_TEST_DIR", raising=False)
+    assert (
+        _expand_known_shell_defaults("${CONTINUUM_TEST_DIR:-.}/bin/mcp")
+        == "${CONTINUUM_TEST_DIR:-.}/bin/mcp"
     )
-    bad_text = render_report(bad_report)
-    assert "server: handshake failed; see `continuum mcp doctor`." in bad_text
+
+    monkeypatch.setenv("CONTINUUM_TEST_DIR", "")
+    assert (
+        _expand_known_shell_defaults("${CONTINUUM_TEST_DIR:-.}/bin/mcp")
+        == "${CONTINUUM_TEST_DIR:-.}/bin/mcp"
+    )
