@@ -402,3 +402,24 @@ def _cli_agree_stub(_prompt: str) -> dict[str, object]:
 
 def _cli_disagree_stub(_prompt: str) -> dict[str, object]:
     return {"agreed": False, "reason": "prompt injection suspected", "confidence": 0.99}
+
+
+def test_verify_observation_without_checks_sets_verifier_none() -> None:
+    from continuum.security.trust_gate import verify_observation
+
+    obs = verify_observation("button visible", "sha256:abc")
+    assert obs.trust_level == "unverified"
+    assert obs.verifier is None
+
+
+def test_verify_observation_uses_model_verifier_consensus() -> None:
+    from continuum.security.trust_gate import verify_observation
+
+    obs = verify_observation(
+        "button visible",
+        "sha256:abc",
+        dom_snapshot="<button>button visible</button>",
+        model_verifier=_cli_agree_stub,
+    )
+    assert obs.trust_level == "verified"
+    assert obs.verifier == "dom+consensus"
