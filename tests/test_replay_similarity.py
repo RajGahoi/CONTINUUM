@@ -655,3 +655,19 @@ def test_partially_similar_call_is_a_fork() -> None:
     assert kind == "fork"
     assert match is not None
     assert match["__ledger_key__"] == "k1"
+
+
+def test_resolve_embedder_covers_callable_and_invalid_specs() -> None:
+    from continuum.replay_similarity import _resolve_embedder
+
+    fn = lambda text: [float(len(text))]
+    assert _resolve_embedder(fn) is fn
+
+    with pytest.raises(ValueError, match="embedder must be a dotted path or callable"):
+        _resolve_embedder(123)
+
+    with pytest.raises(ValueError, match="embedder must be a dotted path like"):
+        _resolve_embedder("barename")
+
+    with pytest.raises(ValueError, match="is not callable"):
+        _resolve_embedder("math:pi")
