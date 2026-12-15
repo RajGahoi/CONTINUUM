@@ -1493,3 +1493,18 @@ def test_find_registration_reads_a_global_registration_as_user_scope(
     assert found is not None
     assert found["scope"] == "user", "a cursor global registration is user-wide, not local"
     assert found["baked_client"] == "global-name"
+
+
+def test_registration_database_arms() -> None:
+    """_registration_database returns --db path or None for empty/missing args (#2484)."""
+    from continuum.mcp.doctor import _registration_database
+
+    assert _registration_database({}, "claude-code") is None
+    assert _registration_database({"command": "continuum-mcp", "args": ["--db"]}, "claude-code") is None
+    assert (
+        _registration_database(
+            {"command": "continuum-mcp", "args": ["--db", "/tmp/c.db"]},
+            "claude-code",
+        )
+        == "/tmp/c.db"
+    )
