@@ -7,6 +7,7 @@ mapped to status codes - proven here against a live server thread.
 
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import socket
@@ -711,11 +712,16 @@ def test_environment_returns_none_when_no_versions_extracted() -> None:
 
 def test_get_unknown_path_returns_404_json(server) -> None:
     """GET on an unknown path returns 404 JSON with code=not_found (#2586)."""
-    with pytest.raises(urllib.error.HTTPError) as exc_info:
-        urllib.request.urlopen(f"http://{server}/no-such-route", timeout=5)
-    exc = exc_info.value
-    assert exc.code == 404
-    payload = json.loads(exc.read())
+    host, port = server.rsplit(":", 1)
+    conn = http.client.HTTPConnection(host, int(port), timeout=5)
+    try:
+        conn.request("GET", "/no-such-route")
+        resp = conn.getresponse()
+        raw = resp.read()
+    finally:
+        conn.close()
+    assert resp.status == 404
+    payload = json.loads(raw)
     assert payload["code"] == "not_found"
     assert "/no-such-route" in payload["error"]
 
