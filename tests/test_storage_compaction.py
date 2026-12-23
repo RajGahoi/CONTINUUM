@@ -13,6 +13,11 @@ from continuum.storage import SQLiteStorage
 from continuum.storage.compaction import resolve_compaction_bound
 
 
+@pytest.fixture(autouse=True)
+def _isolated_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+
+
 def _seed_run(store: SQLiteStorage, run_id: str = "run_cmp") -> int:
     store.create_run_started(Run(run_id=run_id, goal="Compact log safely"))
     store.append_event(
@@ -23,8 +28,10 @@ def _seed_run(store: SQLiteStorage, run_id: str = "run_cmp") -> int:
     return store.last_sequence(run_id)
 
 
+@pytest.mark.parametrize("offset", [0, 5])
 def test_resolve_compaction_bound_refuses_through_sequence_at_or_above_anchor(
     tmp_path: Path,
+    offset: int,
 ) -> None:
     with SQLiteStorage(str(tmp_path / "cmp.db")) as store:
         _seed_run(store)
@@ -32,15 +39,16 @@ def test_resolve_compaction_bound_refuses_through_sequence_at_or_above_anchor(
         # checkpoint() appends STATE_CHECKPOINTED; resolve_compaction_bound will
         # anchor once more at the new head, so anchor_sequence = head_before + 2.
         expected_anchor = store.last_sequence("run_cmp") + 2
+        bad_through = expected_anchor + offset
 
         with pytest.raises(
             ValueError,
             match=(
-                rf"through_sequence {expected_anchor} would archive the anchor marker "
+                rf"through_sequence {bad_through} would archive the anchor marker "
                 rf"at sequence {expected_anchor}: the live log must retain its anchor"
             ),
         ):
-            resolve_compaction_bound(store, "run_cmp", through_sequence=expected_anchor)
+            resolve_compaction_bound(store, "run_cmp", through_sequence=bad_through)
 
 
 def test_resolve_compaction_bound_refuses_non_positive_through_sequence(tmp_path: Path) -> None:
