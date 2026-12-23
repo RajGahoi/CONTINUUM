@@ -341,14 +341,16 @@ def test_atomic_claim_commits_before_reraising_claim_errors(db: str) -> None:
     """atomic_claim sets commit_on_exit for UnknownSideEffect/GrantDenied/LedgerError (#2585)."""
     store = _seed(db)
     try:
-        with pytest.raises(UnknownSideEffect, match="unknown effect"):
-            with store.atomic_claim("run_1"):
-                store.append_event(
-                    "run_1",
-                    EventType.EVIDENCE_ADDED,
-                    {"evidence_id": "committed_e", "summary": "saved before raise"},
-                )
-                raise UnknownSideEffect("unknown effect")
+        with (
+            pytest.raises(UnknownSideEffect, match="unknown effect"),
+            store.atomic_claim("run_1"),
+        ):
+            store.append_event(
+                "run_1",
+                EventType.EVIDENCE_ADDED,
+                {"evidence_id": "committed_e", "summary": "saved before raise"},
+            )
+            raise UnknownSideEffect("unknown effect")
     finally:
         store.close()
 
@@ -383,7 +385,11 @@ def test_enumerate_tenant_memory_skips_unparseable_and_null_keys(
             def execute(self, query: str, params: list[object]) -> list[dict[str, object]]:
                 return [
                     {"run_id": "run_1", "rendered_key": None, "status": "started"},
-                    {"run_id": "run_1", "rendered_key": "mem:store:tenant:rec:2", "status": "started"},
+                    {
+                        "run_id": "run_1",
+                        "rendered_key": "mem:store:tenant:rec:2",
+                        "status": "started",
+                    },
                 ]
 
         from contextlib import contextmanager
