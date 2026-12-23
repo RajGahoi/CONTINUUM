@@ -407,16 +407,21 @@ def test_clone_run_to_sandbox_skips_failing_checkpoint_copy(
 
         orig_put_checkpoint = SQLiteStorage.put_checkpoint
         failed_reasons: list[str] = []
+        copied_reasons: list[str | None] = []
 
         def flaky_put_checkpoint(self: SQLiteStorage, checkpoint: object) -> object:
-            if getattr(checkpoint, "reason", None) == "cp_bad":
+            reason = getattr(checkpoint, "reason", None)
+            if reason == "cp_bad":
                 failed_reasons.append("cp_bad")
                 raise RuntimeError("simulated checkpoint copy failure")
-            return orig_put_checkpoint(self, checkpoint)  # type: ignore[arg-type]
+            result = orig_put_checkpoint(self, checkpoint)  # type: ignore[arg-type]
+            copied_reasons.append(reason)
+            return result
 
         monkeypatch.setattr(SQLiteStorage, "put_checkpoint", flaky_put_checkpoint)
         outcome = simulate_recovery(store, "run_cp_fail", plan=RepairPlan(steps=[]))
 
     assert failed_reasons == ["cp_bad"]
+    assert "cp_good" in copied_reasons
     assert outcome.run_id == "run_cp_fail"
     assert outcome.step_results == ()
