@@ -319,9 +319,5 @@ def test_is_legacy_precompact_hook_rejects_non_string_and_unbalanced_command() -
     from continuum.clienthooks import _is_legacy_precompact_hook
 
     assert _is_legacy_precompact_hook({"command": 123}) is False
-    assert (
-        _is_legacy_precompact_hook(
-            {"command": 'continuum resume --json > "precompact-resume.json'}
-        )
-        is False
-    )
+    unbalanced = 'continuum resume --json > "precompact-resume.json'
+    assert _is_legacy_precompact_hook({"command": unbalanced}) is False
