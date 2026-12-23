@@ -13,13 +13,30 @@ from continuum.recovery.merge import approve_merge
 from continuum.storage import SQLiteStorage
 
 
-def _seed_run(store: SQLiteStorage, run_id: str, *, with_checkpoint: bool = True) -> None:
+@pytest.fixture(autouse=True)
+def _isolated_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+
+
+def _seed_run(
+    store: SQLiteStorage,
+    run_id: str,
+    *,
+    with_checkpoint: bool = True,
+    extra_events: int = 0,
+) -> None:
     store.create_run_started(Run(run_id=run_id, goal=f"Goal for {run_id}"))
     store.append_event(
         run_id,
         EventType.EVIDENCE_ADDED,
         {"evidence_id": f"ev_{run_id}", "summary": "verified"},
     )
+    for idx in range(extra_events):
+        store.append_event(
+            run_id,
+            EventType.EVIDENCE_ADDED,
+            {"evidence_id": f"ev_{run_id}_{idx}", "summary": "extra"},
+        )
     if with_checkpoint:
         CheckpointManager(store).checkpoint(run_id, reason="baseline")
 
@@ -118,11 +135,12 @@ def test_approve_merge_defaults_anchor_sequence_to_latest_version(tmp_path: Path
 def test_approve_merge_with_source_run_records_both_sides(tmp_path: Path) -> None:
     with SQLiteStorage(str(tmp_path / "merge.db")) as store:
         _seed_run(store, "target", with_checkpoint=True)
-        _seed_run(store, "source", with_checkpoint=True)
+        _seed_run(store, "source", with_checkpoint=True, extra_events=2)
         expected_target = store.latest_version("target")
         expected_source = store.latest_version("source")
         assert expected_target is not None
         assert expected_source is not None
+        assert expected_target.source_sequence != expected_source.source_sequence
 
         run = approve_merge(
             store,
@@ -136,20 +154,25 @@ def test_approve_merge_with_source_run_records_both_sides(tmp_path: Path) -> Non
         assert merged.payload["source_run_id"] == "source"
         assert merged.payload["target_anchor_sequence"] == expected_target.source_sequence
         assert merged.payload["source_anchor_sequence"] == expected_source.source_sequence
-        assert "target_summary" in merged.payload
-        assert "source_summary" in merged.payload
+        expected_summary = {
+            "unsettled_authorizations": [],
+            "depended_results": [],
+            "uncertain_slots": [],
+        }
+        assert merged.payload["target_summary"] == expected_summary
+        assert merged.payload["source_summary"] == expected_summary
 
-        # Explicit source_anchor_sequence path is also honored.
+        # Explicit source_anchor_sequence path is also honored with distinct anchors.
         approve_merge(
             store,
             "target",
             source_run_id="source",
             anchor_sequence=1,
-            source_anchor_sequence=1,
+            source_anchor_sequence=2,
             reason="explicit anchors",
         )
         merged_explicit = [
             ev for ev in store.read_events("target") if ev.type is EventType.RUN_MERGED
         ][-1]
         assert merged_explicit.payload["target_anchor_sequence"] == 1
-        assert merged_explicit.payload["source_anchor_sequence"] == 1
+        assert merged_explicit.payload["source_anchor_sequence"] == 2
