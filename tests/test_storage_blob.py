@@ -66,26 +66,31 @@ def test_write_blob_is_idempotent_and_raises_storage_error_on_failure(
     data = b'{"hello":"world"}'
     path1 = write_blob(tmp_path, data)
     assert path1.read_bytes() == data
+    stat_before = path1.stat()
 
-    # Identical bytes return the existing path without rewriting.
-    path2 = write_blob(tmp_path, data, sha256_hex=hashlib.sha256(data).hexdigest().upper())
-    assert path2 == path1
-
-    # Passing a regular file as storage_dir makes mkdir fail before tmp_path is assigned,
-    # currently exposing an UnboundLocalError in write_blob's cleanup handler.
-    blocker = tmp_path / "not_a_dir"
-    blocker.write_text("file", encoding="utf-8")
-    with pytest.raises(UnboundLocalError, match="tmp_path"):
-        write_blob(blocker, data)
-
-    # Failure after tmp_path is assigned cleans up the temp file and raises StorageError.
     def fail_replace(self: Path, target: Path) -> Path:
         raise OSError("disk full")
 
+    # Identical bytes return the existing path early without rewriting or replacing.
+    with monkeypatch.context() as m:
+        m.setattr(Path, "replace", fail_replace)
+        path2 = write_blob(tmp_path, data, sha256_hex=hashlib.sha256(data).hexdigest().upper())
+    assert path2 == path1
+    assert path2.stat().st_mtime_ns == stat_before.st_mtime_ns
+
+    # Failure after tmp_path is assigned cleans up the temp file and raises StorageError.
     monkeypatch.setattr(Path, "replace", fail_replace)
     with pytest.raises(StorageError, match="failed to write blob"):
         write_blob(tmp_path, b'{"other":1}')
     assert list(get_blob_dir(tmp_path).glob("*.tmp.*")) == []
+
+
+def test_write_blob_mkdir_failure_pins_unbound_local_error(tmp_path: Path) -> None:
+    """Pin current behaviour when mkdir raises before tmp_path is assigned (#2537)."""
+    blocker = tmp_path / "not_a_dir"
+    blocker.write_text("file", encoding="utf-8")
+    with pytest.raises(UnboundLocalError, match="tmp_path"):
+        write_blob(blocker, b'{"hello":"world"}')
 
 
 def test_maybe_offload_payload_arms(tmp_path: Path) -> None:
