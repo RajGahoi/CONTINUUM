@@ -3418,8 +3418,6 @@ async def test_intercept_action_ledger_error_raises_tool_error(
         )
 
 
-
-
 @pytest.mark.asyncio
 async def test_validate_and_resume_fallback_on_constraint_pins_error(
     server_ctx: tuple[Any, Any], monkeypatch: pytest.MonkeyPatch
