@@ -373,7 +373,23 @@ def make_dashboard_server(
                 )
                 return
             raw = self.rfile.read(length) if length else b""
-            form = dict(urllib.parse.parse_qsl(raw.decode("utf-8")))
+            if len(raw) != length:
+                self.close_connection = True
+                self._html(
+                    "<h1>408 Request Timeout</h1><p>incomplete request body</p>",
+                    code=408,
+                )
+                return
+            try:
+                decoded = raw.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                self.close_connection = True
+                self._html(
+                    f"<h1>400 Bad Request</h1><p>invalid UTF-8 request body: {html.escape(str(exc))}</p>",
+                    code=400,
+                )
+                return
+            form = dict(urllib.parse.parse_qsl(decoded))
             token = form.get("token") or self.headers.get("X-Dashboard-Token")
 
             run_id = form.get("run_id", "")
