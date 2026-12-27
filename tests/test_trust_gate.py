@@ -550,3 +550,15 @@ def test_malformed_model_reply_cannot_confirm_dom_observation() -> None:
     assert len(prompts) == 1
     assert obs.trust_level == "contested"
     assert obs.verifier == "dom+consensus"
+
+
+def test_consensus_only_unverified() -> None:
+    obs = verify_observation(
+        "Delete database",
+        "sha256:del",
+        dom_snapshot=None,
+        consensus_check=lambda _c, _h: False,
+    )
+    assert obs.verifier == "consensus_only"
+    assert obs.trust_level == "unverified"
+
