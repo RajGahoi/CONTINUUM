@@ -10,6 +10,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import stat
 from pathlib import Path
 from typing import Any
@@ -1721,17 +1722,25 @@ def test_dependency_budgets_validation_refusals_and_resolution(tmp_path: Path) -
 
     non_dict = tmp_path / "non_dict_deps.json"
     non_dict.write_text(json.dumps({DEPENDENCY_BUDGETS_KEY: ["bad"]}), encoding="utf-8")
-    with pytest.raises(BudgetConfigError, match="'dependency_budgets' must be an object"):
+    with pytest.raises(
+        BudgetConfigError,
+        match=f"^{re.escape(str(non_dict.resolve()))}: 'dependency_budgets' must be an object$",
+    ):
         load_budgets(non_dict)
 
-    for bad_limit in (0, -1, True, "many"):
-        bad_entry = tmp_path / "bad_dep_entry.json"
+    for index, bad_limit in enumerate((0, -1, True, "many")):
+        bad_entry = tmp_path / f"bad_dep_entry_{index}.json"
         bad_entry.write_text(
             json.dumps({DEPENDENCY_BUDGETS_KEY: {"ext:weather-api": bad_limit}}),
             encoding="utf-8",
         )
-        with pytest.raises(BudgetConfigError, match="needs a positive integer"):
+        expected = (
+            f"{bad_entry.resolve()}: dependency budget for 'ext:weather-api' needs a positive "
+            f"integer, got {bad_limit!r} ({type(bad_limit).__name__})"
+        )
+        with pytest.raises(BudgetConfigError) as exc_info:
             load_budgets(bad_entry)
+        assert str(exc_info.value) == expected
 
     # Case-insensitive + whitespace-stripped match
     cfg = {
@@ -1745,10 +1754,12 @@ def test_dependency_budgets_validation_refusals_and_resolution(tmp_path: Path) -
     assert max_attempts_for_dependency({"ext:weather-api": 2}, "EXT:Weather-API") == 2
 
     # ensure_authorization_entry, increment, would_refuse edge paths
-    with pytest.raises(BudgetConfigError, match="'authorization_bound' must be an object"):
+    with pytest.raises(BudgetConfigError) as exc_info:
         ensure_authorization_entry({"authorization_bound": "bad"}, "send", "a1")
-    with pytest.raises(BudgetConfigError, match="authorization-bound entries for 'send' must be an object"):
+    assert str(exc_info.value) == "'authorization_bound' must be an object"
+    with pytest.raises(BudgetConfigError) as exc_info:
         ensure_authorization_entry({"authorization_bound": {"send": ["bad"]}}, "send", "a1")
+    assert str(exc_info.value) == "authorization-bound entries for 'send' must be an object"
 
     reg: dict[str, Any] = {"action_types": {"send": {"max_attempts": 2}}}
     entry = ensure_authorization_entry(reg, "send", "auth_1")
@@ -1758,10 +1769,12 @@ def test_dependency_budgets_validation_refusals_and_resolution(tmp_path: Path) -
 
     refused_unbound, msg_unbound = would_refuse(reg, "send", "unknown_auth")
     assert refused_unbound is False
-    assert "no authorization-bound budget" in msg_unbound
+    assert msg_unbound == "no authorization-bound budget for 'send' / 'unknown_auth'"
 
-    increment(reg, "send", "auth_1")
-    increment(reg, "send", "auth_1")
+    assert increment(reg, "send", "auth_1") == 1
+    assert increment(reg, "send", "auth_1") == 0
     refused_exhausted, msg_exhausted = would_refuse(reg, "send", "auth_1")
     assert refused_exhausted is True
-    assert "exhausted its authorization-bound budget" in msg_exhausted
+    assert msg_exhausted == (
+        "'send' / 'auth_1' exhausted its authorization-bound budget (2 of 2 attempts used)"
+    )
