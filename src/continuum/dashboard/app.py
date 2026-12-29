@@ -385,7 +385,7 @@ def make_dashboard_server(
             except UnicodeDecodeError as exc:
                 self.close_connection = True
                 self._html(
-                    f"<h1>400 Bad Request</h1><p>invalid UTF-8 request body: {html.escape(str(exc))}</p>",
+                    f"<h1>400 Bad Request</h1><p>request body is not valid UTF-8: {html.escape(str(exc))}</p>",
                     code=400,
                 )
                 return
