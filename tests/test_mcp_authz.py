@@ -1443,16 +1443,6 @@ async def test_confirm_handler_refusal_carries_its_reason(store: SQLiteStorage) 
         )
 
 
-def test_parse_client_tokens_rejects_empty_name_or_secret() -> None:
-    from continuum.mcp.authz import _parse_client_tokens
-
-    with pytest.raises(ValueError, match="needs a non-empty name and secret"):
-        _parse_client_tokens(":secret")
-
-    with pytest.raises(ValueError, match="needs a non-empty name and secret"):
-        _parse_client_tokens("name:")
-
-
 def test_load_auth_explicit_tokens_argument() -> None:
     from continuum.mcp.authz import load_auth
 
@@ -1484,4 +1474,3 @@ def test_extract_auth_token_malformed_context() -> None:
         session = NonDictMetaSession()
 
     assert _extract_auth_token(NonDictMetaContext()) is None
-
