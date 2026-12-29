@@ -369,3 +369,60 @@ def test_amend_rejects_dangling_caused_by_and_archived_events(tmp_path: Path) ->
                 reason="cannot rewrite archived prefix",
             )
         assert store.verify_events("run_amend").ok is True
+
+
+def test_parse_refusal_target_returns_none_when_unset() -> None:
+    assert parse_refusal_target() is None
+
+
+def test_parse_refusal_target_anchor_without_type_raises() -> None:
+    with pytest.raises(ValueError, match="--anchor requires --refusal or --refusal-file"):
+        parse_refusal_target(anchor=3)
+
+
+def test_parse_refusal_target_negative_anchor_raises() -> None:
+    with pytest.raises(ValueError, match="anchor sequence must be >= 0"):
+        parse_refusal_target(edit_type="fork", anchor=-1)
+
+
+def test_parse_refusal_target_from_nested_rationale_file(tmp_path: Path) -> None:
+    refusal_path = tmp_path / "refusal.json"
+    refusal_path.write_text(
+        json.dumps(
+            {
+                "edit_type": "merge",
+                "rationale": {
+                    "divergence_sequence": 7,
+                    "candidate_sequence": 12,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    target = parse_refusal_target(refusal_file=refusal_path)
+    assert target is not None
+    assert target.edit_type == "merge"
+    assert target.anchor_sequence == 7
+    assert target.candidate_sequence == 12
+    assert target.rationale == {"divergence_sequence": 7, "candidate_sequence": 12}
+
+
+def test_parse_refusal_target_file_validation_errors(tmp_path: Path) -> None:
+    non_object = tmp_path / "list.json"
+    non_object.write_text("[1, 2, 3]", encoding="utf-8")
+    with pytest.raises(ValueError, match="refusal JSON must be an object"):
+        parse_refusal_target(refusal_file=non_object)
+
+    no_rationale = tmp_path / "empty.json"
+    no_rationale.write_text(json.dumps({"unrelated": True}), encoding="utf-8")
+    with pytest.raises(ValueError, match="refusal JSON contains no rationale object"):
+        parse_refusal_target(refusal_file=no_rationale)
+
+    bad_type = tmp_path / "bad_type.json"
+    bad_type.write_text(
+        json.dumps({"edit_type": "rebase", "anchor_sequence": 1}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="unsupported edit_type"):
+        parse_refusal_target(refusal_file=bad_type)
