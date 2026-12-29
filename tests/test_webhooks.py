@@ -830,7 +830,7 @@ def test_resume_with_malformed_registry_warns_but_keeps_the_verdict(
     ("payload", "expected_msg"),
     [
         ({"endpoints": ["not_an_object"]}, "each endpoint must be an object"),
-        ({"endpoints": [{"url": "https://ok", "secret": 12345}]}, "'secret' must be a string"),
+        ({"endpoints": [{"url": "https://ok", "secret": True}]}, "'secret' must be a string"),
         (
             {"endpoints": [{"url": "https://ok", "retries": -1}]},
             "'retries' must be a non-negative int",
