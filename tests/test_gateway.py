@@ -4221,3 +4221,64 @@ def test_load_gateway_config_accepts_tenant_spelled_without_id(tmp_path: Path) -
     routes = load_gateway_config(good_cfg)
     assert len(routes) == 1
     assert routes[0].key_template == "memory:{store_id}:{tenant}:{namespace}:{record_key}"
+
+
+def test_resolve_upstream_path_arms() -> None:
+    """Cover _resolve_upstream_path branches: no upstream_url, template, KeyError fallback, and root fallback (#2674)."""
+    from continuum.gateway import Route, _resolve_upstream_path
+
+    def _route(upstream_url: str | None) -> Route:
+        return Route(
+            host="api.internal",
+            methods=frozenset({"GET"}),
+            prefix="/v1",
+            action_type="http_request",
+            key_template="http:{method}:{path}",
+            upstream_url=upstream_url,
+        )
+
+    # No upstream_url: returns request_path unchanged
+    assert _resolve_upstream_path(_route(None), "/v1/items?a=1", {}) == "/v1/items?a=1"
+
+    # Template placeholder formatted with path_params, preserving query string
+    assert (
+        _resolve_upstream_path(
+            _route("https://upstream.internal/v2/{tenant}/items"),
+            "/v1/items?limit=10",
+            {"tenant": "acme"},
+        )
+        == "/v2/acme/items?limit=10"
+    )
+
+    # Missing placeholder key falls back to req_path_only while preserving query string
+    assert (
+        _resolve_upstream_path(
+            _route("https://upstream.internal/v2/{missing}/items"),
+            "/v1/items?limit=10",
+            {"tenant": "acme"},
+        )
+        == "/v1/items?limit=10"
+    )
+
+    # Root upstream path "/" with non-root request path falls back to req_path_only
+    assert (
+        _resolve_upstream_path(
+            _route("https://upstream.internal/"),
+            "/v1/items?a=1",
+            {},
+        )
+        == "/v1/items?a=1"
+    )
+
+    # Root upstream path "/" with root request path stays "/"
+    assert _resolve_upstream_path(_route("https://upstream.internal/"), "/", {}) == "/"
+
+    # Fixed non-root upstream path overrides request path and preserves query string
+    assert (
+        _resolve_upstream_path(
+            _route("https://upstream.internal/fixed/endpoint"),
+            "/v1/items?a=1",
+            {},
+        )
+        == "/fixed/endpoint?a=1"
+    )
