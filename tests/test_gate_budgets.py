@@ -14,6 +14,7 @@ from continuum.events import EventType
 from continuum.gate import (
     Decision,
     GateConfigError,
+    check_action_budgets,
     decide,
     load_gate_budget_config,
     load_gate_config,
@@ -489,3 +490,63 @@ def test_recovery_engine_and_resume_surface_exhausted_budgets(
     resumed = json.loads(out)
     assert resumed["budget_status"]["exhausted"] is True
     assert resumed["budget_status"]["exhausted_budgets"]
+
+
+# --- direct check_action_budgets() arm coverage ------------------------------ #
+
+
+def test_check_action_budgets_rejects_invalid_budget_mode() -> None:
+    with pytest.raises(GateConfigError, match="budget_mode"):
+        check_action_budgets(
+            "send_invoice",
+            {"customer": "acme"},
+            run_id="run_1",
+            budgets={"action_types": {"send_invoice": {"max_attempts": 1}}},
+            budget_mode="invalid_mode",
+        )
+
+
+def test_check_action_budgets_skips_unconfigured_untouched_dependency_with_ledger() -> None:
+    ledger = RecoveryLedger(MemoryLedgerBackend())
+    result = check_action_budgets(
+        "send_invoice",
+        {"customer": "acme"},
+        run_id="run_1",
+        budgets={"action_types": {"send_invoice": {"max_attempts": 2}}},
+        recovery_ledger=ledger,
+        dependency="ext:unconfigured",
+    )
+    assert result is not None
+    assert result["exhausted"] is False
+    assert "dependency" not in [c["budget_type"] for c in result["checks"]]
+
+
+@pytest.mark.parametrize(
+    ("dep_limit", "expected_exhausted"),
+    [
+        (2, False),
+        (0, True),
+    ],
+)
+def test_check_action_budgets_dependency_without_ledger(
+    dep_limit: int, expected_exhausted: bool
+) -> None:
+    result = check_action_budgets(
+        "send_invoice",
+        {"customer": "acme"},
+        run_id="run_1",
+        budgets={
+            "action_types": {"send_invoice": {"max_attempts": 2}},
+            "dependency_budgets": {"ext:billing": dep_limit},
+        },
+        recovery_ledger=None,
+        dependency="ext:billing",
+    )
+    assert result is not None
+    assert result["exhausted"] is expected_exhausted
+    dep_checks = [c for c in result["checks"] if c["budget_type"] == "dependency"]
+    assert len(dep_checks) == 1
+    assert dep_checks[0]["target"] == "ext:billing"
+    assert dep_checks[0]["limit"] == dep_limit
+    assert dep_checks[0]["remaining"] == dep_limit
+    assert dep_checks[0]["exhausted"] is expected_exhausted
