@@ -623,3 +623,59 @@ def test_the_documented_default_timeout_is_the_one_applied(tmp_path: Path) -> No
     p.write_text('{"probes": {"send_invoice": {"command": "check-outbox"}}}', encoding="utf-8")
 
     assert load_reconcilers(p)["send_invoice"]["timeout"] == _DEFAULT_TIMEOUT
+
+
+def test_probe_authority_verdict_timeout_oserror_nonzero_unknown_and_null(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Cover timeout, OSError, non-zero exit, unknown output, and null verdict arms."""
+    import subprocess
+
+    spec = {"command": "fake-probe", "timeout": 1.5}
+    payload = {"authority_id": "auth-1"}
+
+    def raise_timeout(*args: object, **kwargs: object) -> object:
+        raise subprocess.TimeoutExpired(cmd="fake-probe", timeout=1.5)
+
+    monkeypatch.setattr(subprocess, "run", raise_timeout)
+    verdict, detail = probe_authority_verdict(spec, payload)
+    assert verdict == "error"
+    assert "timed out after 1.5s" in detail
+
+    def raise_oserror(*args: object, **kwargs: object) -> object:
+        raise OSError("no such file")
+
+    monkeypatch.setattr(subprocess, "run", raise_oserror)
+    verdict, detail = probe_authority_verdict(spec, payload)
+    assert verdict == "error"
+    assert "failed to run: no such file" in detail
+
+    class _Proc:
+        def __init__(self, returncode: int, stdout: str = "", stderr: str = "") -> None:
+            self.returncode = returncode
+            self.stdout = stdout
+            self.stderr = stderr
+
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: _Proc(2, stderr="boom"))
+    verdict, detail = probe_authority_verdict(spec, payload)
+    assert verdict == "error"
+    assert detail == "authority probe exited 2: boom"
+
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: _Proc(0, stdout="gibberish"))
+    verdict, detail = probe_authority_verdict(spec, payload)
+    assert verdict is None
+    assert "could not determine validity from output 'gibberish'" in detail
+
+    monkeypatch.setattr(reconcilers, "_parse_authority_verdict", lambda _: None)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: _Proc(0, stdout="unknown"))
+    verdict, detail = probe_authority_verdict(spec, payload)
+    assert verdict is None
+    assert detail == "authority probe returned unknown"
+    monkeypatch.undo()
+
+    monkeypatch.setattr(
+        subprocess, "run", lambda *a, **kw: _Proc(0, stdout='{"valid": true}', stderr="ok")
+    )
+    verdict, detail = probe_authority_verdict(spec, payload)
+    assert verdict is True
+    assert detail == "ok"
