@@ -248,20 +248,20 @@ full provenance-mapping coverage; self-certification regression (validator-level
 
 - `CanonicalProvenance` is a normalized surface, not a replacement; `EXPIRED`
   merges into `STALE` (original retained in source enum).
-- Contract `evidence` is drawn from the validator's per-component details only;
-  it does not yet fold in uncertain-side-effect provenance from the action ledger
-  (Phase 5) or the environment diff summary.
+- Contract `evidence` originally drew from the validator's per-component details
+  only; resolved in #2678 by folding in deterministic uncertain-action lines
+  from the action ledger and non-unchanged deltas from `environment_diff`.
 - The canonical mapping is not yet consumed outside tests.
 - No benchmark numbers asserted; recovery-decision-accuracy and
   unsafe-resume-rate remain unmeasured (Phase 6).
 
 ---
 
-## 5. Issues (open, with disposition)
+## 5. Issues (historical record and open questions)
 
-### 5.1 Open contributor issues (from STATUS.md launch audit)
+### 5.1 Resolved launch-audit issues (from STATUS.md launch audit)
 
-These are real but non-launch-critical; left open as contributor work.
+Historical launch-audit issues; all nine are closed on GitHub and recorded as resolved in `STATUS.md`. For current contributor work, check the [live good-first-issue tracker](https://github.com/Under-Research-Labs/CONTINUUM/issues?q=is%3Aopen+label%3A%22good+first+issue%22) or pinned start-here issue [#2288](https://github.com/Under-Research-Labs/CONTINUUM/issues/2288).
 
 | Issue | One-line impact | Disposition |
 | --- | --- | --- |
@@ -392,9 +392,8 @@ a known falsifiable test, so it can be picked up without re-deriving context.
   change -> RESUME" case).
 - **Effort.** Medium (and urgent given the closing unbenchmarked gap).
 
-### 7.6 Small open issues (contributor work, low risk)
-- #29, #30, #33, #34, #36, #42, #43, #45, #49 from section 5.1. Each is
-  isolated and independently fixable; good first issues.
+### 7.6 Current contributor work
+- For isolated, low-risk tasks, pick an unclaimed issue from the [live `good first issue` tracker](https://github.com/Under-Research-Labs/CONTINUUM/issues?q=is%3Aopen+label%3A%22good+first+issue%22) or the pinned start-here issue [#2288](https://github.com/Under-Research-Labs/CONTINUUM/issues/2288). (Issues #29, #30, #33, #34, #36, #42, #43, #45, and #49 in section 5.1 are resolved.)
 
 ### 7.7 Open questions to resolve (cheap, high information)
 - File the `checkpoint_version: 0` on resume observation as an issue; decide
