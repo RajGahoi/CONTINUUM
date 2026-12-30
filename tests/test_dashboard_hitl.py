@@ -379,4 +379,29 @@ def test_drain_limit_answers_413_before_the_body_is_consumed(
     assert "too large to drain" in data
 
 
+def test_authorize_hitl_requires_env_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Missing CONTINUUM_DASHBOARD_TOKEN refuses mutations; matching token succeeds (#2476)."""
+    from continuum.dashboard.hitl import DEFAULT_HITL_TOKEN_ENV, HitlUnauthorized, authorize_hitl
+
+    monkeypatch.delenv(DEFAULT_HITL_TOKEN_ENV, raising=False)
+    with pytest.raises(HitlUnauthorized, match=DEFAULT_HITL_TOKEN_ENV):
+        authorize_hitl("anything")
+
+    monkeypatch.setenv(DEFAULT_HITL_TOKEN_ENV, "op-secret")
+    authorize_hitl("op-secret")
+
+
+def test_non_utf8_post_body_is_refused_with_400(db: str, addr: str) -> None:
+    """A non-UTF-8 POST body is malformed input: 400 instead of crashing the
+    handler thread and dropping the connection unanswered (#2640)."""
+    conn = http.client.HTTPConnection(addr, timeout=10)
+    conn.request("POST", "/action/confirm", body=b"\xff\xfe", headers={"Content-Length": "2"})
+    resp = conn.getresponse()
+    body = resp.read().decode()
+    conn.close()
+    assert resp.status == 400
+    assert "400 Bad Request" in body
+    assert "UTF-8" in body
+
+
 EOF_MARK = None
