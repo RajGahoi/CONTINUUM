@@ -4269,4 +4269,3 @@ def test_resolve_upstream_path_empty_upstream_path_uses_request_path() -> None:
 def test_resolve_upstream_path_static_upstream_path_overrides_request_path() -> None:
     route = _make_route(upstream_url="https://upstream.internal/v2/fixed")
     assert _resolve_upstream_path(route, "/v1/items?page=2", {}) == "/v2/fixed?page=2"
-
