@@ -5351,12 +5351,13 @@ def _audit_recovery_ledger(
     drift = False
     if not comparable:
         details.append("no ledger decision to reconcile against")
-    elif live_state is not None:
+    else:
         reconcile_report = ledger_instance.reconcile(args.run_id, live_state)
         for d in reconcile_report.details:
             if d not in details:
                 details.append(d)
-        # ReconcileReport.drift is True if chain failed or state version < watermark.
+        # A missing live state is treated as drift so a decision cannot pass
+        # verification without a checkpoint to compare against.
         watermark = max(versions)
         state_version = getattr(live_state, "version", None)
         if state_version is None or state_version < watermark:

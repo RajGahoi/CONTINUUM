@@ -7,6 +7,8 @@ from dataclasses import replace
 from io import StringIO
 from pathlib import Path
 
+import pytest
+
 from continuum.cli.exitcodes import ExitCode
 from continuum.cli.main import main
 from continuum.events import EventType
@@ -194,3 +196,66 @@ def test_verify_fails_closed_on_missing_or_malformed_explicit_ledger_dir(tmp_pat
     assert code == ExitCode.CORRUPTED
     data = json.loads(out)
     assert data["recovery_ledger"]["status"] == "failed"
+
+
+def test_verify_fails_on_missing_live_checkpoint_for_decision(tmp_path: Path) -> None:
+    db = tmp_path / "continuum.db"
+    with SQLiteStorage(str(db)) as storage:
+        storage.create_run(Run(run_id="run_1", goal="verify ledger"))
+        storage.append_event("run_1", EventType.RUN_STARTED, {"goal": "verify ledger"})
+    ledger_dir = tmp_path / "ledger"
+    ledger = RecoveryLedger(FileLedgerBackend(str(ledger_dir)))
+    ledger.append_decision("run_1", _make_contract(checkpoint_version=1))
+
+    code, out, _ = _run_cli(
+        "--db", str(db), "verify", "run_1", "--ledger-dir", str(ledger_dir), "--json"
+    )
+    assert code == ExitCode.CORRUPTED
+    data = json.loads(out)
+    rl = data["recovery_ledger"]
+    assert rl["status"] == "failed"
+    assert rl["comparable"] is True
+    assert rl["drift"] is True
+
+
+def test_verify_fails_closed_on_malformed_explicit_ledger_file(tmp_path: Path) -> None:
+    db = tmp_path / "continuum.db"
+    _seed_run(db, checkpoint_version=1)
+    ledger_dir = tmp_path / "ledger"
+    ledger_dir.mkdir()
+    (ledger_dir / "ledger-run_1.jsonl").write_text("{not json\n", encoding="utf-8")
+
+    code, out, _ = _run_cli(
+        "--db", str(db), "verify", "run_1", "--ledger-dir", str(ledger_dir), "--json"
+    )
+    assert code == ExitCode.CORRUPTED
+    data = json.loads(out)
+    assert data["recovery_ledger"]["status"] == "failed"
+
+
+def test_verify_fails_closed_on_corrupt_discovered_ledger(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db = tmp_path / "continuum.db"
+    _seed_run(db, checkpoint_version=1)
+    ledger_dir = tmp_path / ".continuum" / "ledger"
+    ledger_dir.mkdir(parents=True)
+    (ledger_dir / "ledger-run_1.jsonl").write_text("{not json\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    code, out, _ = _run_cli("--db", str(db), "verify", "run_1", "--json")
+    assert code == ExitCode.CORRUPTED
+    data = json.loads(out)
+    assert data["recovery_ledger"]["status"] == "failed"
+
+
+def test_verify_human_output_reports_ledger_status(tmp_path: Path) -> None:
+    db = tmp_path / "continuum.db"
+    _seed_run(db, checkpoint_version=2)
+    ledger_dir = tmp_path / "ledger"
+    ledger = RecoveryLedger(FileLedgerBackend(str(ledger_dir)))
+    ledger.append_decision("run_1", _make_contract(checkpoint_version=2))
+
+    code, out, _ = _run_cli("--db", str(db), "verify", "run_1", "--ledger-dir", str(ledger_dir))
+    assert code == ExitCode.OK
+    assert "[ok] recovery ledger: ok" in out
