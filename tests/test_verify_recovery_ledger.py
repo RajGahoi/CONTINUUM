@@ -9,11 +9,11 @@ from pathlib import Path
 
 from continuum.cli.exitcodes import ExitCode
 from continuum.cli.main import main
-from continuum.security.hashing import stable_hash
 from continuum.events import EventType
 from continuum.models import Goal, Run, SemanticState, StateCheckpoint, StateStatus
 from continuum.recovery.contract import RecoveryContract, seal_contract
 from continuum.recovery.ledger import FileLedgerBackend, RecoveryLedger
+from continuum.security.hashing import stable_hash
 from continuum.storage.sqlite import SQLiteStorage
 
 

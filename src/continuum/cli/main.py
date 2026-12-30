@@ -5047,9 +5047,7 @@ def _audit_recovery_ledger(
         for d in details:
             lines.append(f"  {d}")
     elif not comparable:
-        lines.append(
-            f"[ok] recovery ledger: not_comparable ({len(entries)} entries, no decisions)"
-        )
+        lines.append(f"[ok] recovery ledger: not_comparable ({len(entries)} entries, no decisions)")
     else:
         lines.append(
             f"[ok] recovery ledger: ok ({len(entries)} entries, "
@@ -5188,12 +5186,12 @@ def cmd_verify(args: argparse.Namespace, storage: Storage, out: Any, err: Any) -
 
     live_state: object | None = None
     if report.ok and broken is None:
-        cp = storage.latest_checkpoint(args.run_id)
-        if cp is not None:
-            live_state = cp.state
-    ledger_payload, ledger_lines, ledger_failed = _audit_recovery_ledger(
-        args, storage, live_state
-    )
+        latest_cp = getattr(storage, "latest_checkpoint", None)
+        if callable(latest_cp):
+            cp = latest_cp(args.run_id)
+            if cp is not None:
+                live_state = cp.state
+    ledger_payload, ledger_lines, ledger_failed = _audit_recovery_ledger(args, storage, live_state)
     payload["recovery_ledger"] = ledger_payload
     text = text + "\n" + "\n".join(ledger_lines)
 
