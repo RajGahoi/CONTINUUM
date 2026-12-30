@@ -36,7 +36,7 @@ dev = [
     "pytest-xdist>=3.0",
     "pytest-asyncio>=0.23",
     "hypothesis>=6.0",
-    "ruff==0.17.7",
+    "ruff==0.17.8",
     "mypy>=1.13",
     "mcp>=2.0",
     # The adapter packages are optional runtime dependencies (see [project.optional-dependencies])
@@ -148,6 +148,11 @@ ignore_missing_imports = true
 # must type-check without them installed.
 [[tool.mypy.overrides]]
 module = ["playwright", "playwright.*", "kubernetes"]
+ignore_missing_imports = true
+
+# boto3 backs the credentialed s3_head reconciler probe and is imported lazily.
+[[tool.mypy.overrides]]
+module = ["boto3", "boto3.*", "botocore", "botocore.*"]
 ignore_missing_imports = true
 
 # opentelemetry backs the [otel] span bridge and crewai the thin hook adapter.
