@@ -565,4 +565,3 @@ def test_check_action_budgets_dependency_without_ledger() -> None:
     assert zero_result["exhausted"] is True
     zero_dep = [c for c in zero_result["checks"] if c["budget_type"] == "dependency"][0]
     assert zero_dep["exhausted"] is True
-
